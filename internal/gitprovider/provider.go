@@ -2,15 +2,16 @@
 package gitprovider
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/object"
 
 	"go.pennock.tech/aifr/pkg/protocol"
 )
@@ -34,6 +35,8 @@ func NewProvider(namedRepos map[string]string) *Provider {
 // When name looks like a filesystem path (starts with /, ./, or ../),
 // walks up from that path to find a git repository.
 // Otherwise, returns an error for unknown repo name.
+//
+// The caller must Close the returned repository.
 func (p *Provider) OpenRepo(name string) (*git.Repository, string, error) {
 	if name == "" {
 		return p.openRepoFromWalk("", "current directory or parents")
@@ -90,6 +93,12 @@ func (p *Provider) openRepoFromWalk(startDir, desc string) (*git.Repository, str
 		if err == nil {
 			return repo, dir, nil
 		}
+		if isUnsupportedRepo(err) {
+			// There is a repository here, but go-git can't read it.
+			// Say so, rather than walking past it to a parent.
+			return nil, "", protocol.NewError(protocol.ErrInvalidRef,
+				fmt.Sprintf("cannot open git repo at %q: %v", dir, err))
+		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
 			break
@@ -99,6 +108,14 @@ func (p *Provider) openRepoFromWalk(startDir, desc string) (*git.Repository, str
 
 	return nil, "", protocol.NewError(protocol.ErrInvalidRef,
 		fmt.Sprintf("no git repository found at or above %s", desc))
+}
+
+// isUnsupportedRepo reports whether err means that a git repository was
+// found but uses a format or extension which go-git does not support.
+func isUnsupportedRepo(err error) bool {
+	return errors.Is(err, git.ErrUnknownExtension) ||
+		errors.Is(err, git.ErrUnsupportedRepositoryFormatVersion) ||
+		errors.Is(err, git.ErrUnsupportedExtensionRepositoryFormatVersion)
 }
 
 // ResolveRef resolves a ref string to a commit object.
@@ -120,7 +137,7 @@ func (p *Provider) ResolveRef(repo *git.Repository, ref string) (*object.Commit,
 	}
 
 	// "@" is the gitrevisions(7) alias for HEAD; ResolveRevision in
-	// go-git 5.17 does not handle it, so substitute up front.
+	// go-git does not handle it, so substitute up front.
 	canonical := ref
 	if canonical == "@" {
 		canonical = "HEAD"

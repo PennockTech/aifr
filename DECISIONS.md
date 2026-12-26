@@ -82,3 +82,19 @@ matches the precedent set by `os.Hostname()` and `runtime.GOOS`, which also
 bypass access control. The sysinfo command never executes subprocesses.
 
 ---
+
+## 7. go-git v6 While Still in Beta
+
+**Decision:** Use `go-git/go-git/v6`, starting at v6.0.0-beta.2, instead of
+the stable v5 series.
+
+**Context:** Repositories made with `git init --object-format=sha256` have
+32-byte object IDs. In go-git v5 the hash size is a compile-time constant,
+chosen with a build tag, so one binary can read SHA-1 repositories or SHA-256
+ones, but never both. v6 picks the format for each repository when it opens it.
+
+**Rationale:** Shipping two binaries, or vendoring two copies of v5, is worse
+than a beta dependency for a tool which only reads. Move to the stable v6
+release when there is one, and expect API changes when updating before then.
+
+---

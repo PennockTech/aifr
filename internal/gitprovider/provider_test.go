@@ -4,12 +4,13 @@ package gitprovider
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/object"
 )
 
 // initTestRepo creates a git repo with some commits for testing.
@@ -391,5 +392,27 @@ func TestLooksLikePath(t *testing.T) {
 				t.Errorf("LooksLikePath(%q) = %v, want %v", tt.input, got, tt.want)
 			}
 		})
+	}
+}
+
+// An unreadable repository must be reported as such, not skipped in favour
+// of a parent directory's repository or reported as missing.
+func TestOpenRepoUnsupportedExtension(t *testing.T) {
+	outer, _ := initTestRepo(t)
+	inner := filepath.Join(outer, "inner")
+	if _, err := git.PlainInit(inner, false); err != nil {
+		t.Fatal(err)
+	}
+	cfg := "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tobjectformat = sha999\n"
+	if err := os.WriteFile(filepath.Join(inner, ".git", "config"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, err := NewProvider(nil).OpenRepo(inner)
+	if err == nil {
+		t.Fatal("expected error for unsupported object format")
+	}
+	if !strings.Contains(err.Error(), "objectformat") {
+		t.Errorf("error = %q, want it to name the objectformat extension", err)
 	}
 }

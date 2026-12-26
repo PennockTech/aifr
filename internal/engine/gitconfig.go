@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
-	gitconfig "github.com/go-git/go-git/v5/plumbing/format/config"
+	gitconfig "github.com/go-git/go-git/v6/plumbing/format/config"
 
 	iconfig "go.pennock.tech/aifr/internal/config"
 	"go.pennock.tech/aifr/pkg/protocol"
@@ -59,10 +59,11 @@ func (e *Engine) GitConfig(repoName string, params GitConfigParams) (*protocol.G
 		scope = "merged"
 	}
 
-	_, repoPath, err := e.openGitRepo(repoName)
+	repo, repoPath, err := e.openGitRepo(repoName)
 	if err != nil {
 		return nil, err
 	}
+	defer repo.Close() //nolint:errcheck // read-only
 
 	gitDir := findGitDir(repoPath)
 

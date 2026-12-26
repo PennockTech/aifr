@@ -2,17 +2,19 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
-	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/plumbing/object"
-	"github.com/go-git/go-git/v5/utils/merkletrie"
+	"github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/object"
+	"github.com/go-git/go-git/v6/utils/merkletrie"
 
 	"go.pennock.tech/aifr/internal/gitprovider"
 	"go.pennock.tech/aifr/pkg/protocol"
@@ -26,6 +28,9 @@ import (
 // directory" — semantically identical to the no-argument case. Other
 // relative paths ("./sub", "..", "../other") remain subject to access
 // control because they may reference a different repository.
+//
+// The caller must Close the returned repository: it holds pack file
+// descriptors, which would otherwise accumulate in the MCP server.
 func (e *Engine) openGitRepo(repoIdentifier string) (*git.Repository, string, error) {
 	if repoIdentifier == "." {
 		repoIdentifier = ""
@@ -37,6 +42,7 @@ func (e *Engine) openGitRepo(repoIdentifier string) (*git.Repository, string, er
 	// For filesystem-path repos, verify the repo root is accessible.
 	if gitprovider.LooksLikePath(repoIdentifier) {
 		if err := e.checker.Check(repoPath); err != nil {
+			repo.Close() //nolint:errcheck // read-only
 			return nil, "", err
 		}
 	}
@@ -54,6 +60,7 @@ func (e *Engine) GitStat(gitPath string) (*protocol.StatEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer repo.Close() //nolint:errcheck // read-only
 
 	tree, commit, err := e.gitProvider.GetTree(repo, gp.Ref)
 	if err != nil {
@@ -111,6 +118,7 @@ func (e *Engine) GitRead(gitPath string, params ReadParams) (*protocol.ReadRespo
 	if err != nil {
 		return nil, err
 	}
+	defer repo.Close() //nolint:errcheck // read-only
 
 	tree, commit, err := e.gitProvider.GetTree(repo, gp.Ref)
 	if err != nil {
@@ -199,6 +207,7 @@ func (e *Engine) GitList(gitPath string) (*protocol.ListResponse, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer repo.Close() //nolint:errcheck // read-only
 
 	tree, _, err := e.gitProvider.GetTree(repo, gp.Ref)
 	if err != nil {
@@ -225,6 +234,7 @@ func (e *Engine) Refs(repoName string, branches, tags, remotes bool) (*protocol.
 	if err != nil {
 		return nil, err
 	}
+	defer repo.Close() //nolint:errcheck // read-only
 
 	// Default: show all.
 	if !branches && !tags && !remotes {
@@ -278,6 +288,15 @@ func (e *Engine) Refs(repoName string, branches, tags, remotes bool) (*protocol.
 		return nil, err
 	}
 
+	// go-git yields loose refs in directory order, which varies by
+	// filesystem; sort so that the output is stable.
+	slices.SortStableFunc(resp.Refs, func(a, b protocol.GitRef) int {
+		return cmp.Or(
+			strings.Compare(a.Type, b.Type),
+			strings.Compare(a.Name, b.Name),
+		)
+	})
+
 	return resp, nil
 }
 
@@ -316,6 +335,7 @@ func (e *Engine) Log(repoName, ref string, params LogParams) (*protocol.LogRespo
 	if err != nil {
 		return nil, err
 	}
+	defer repo.Close() //nolint:errcheck // read-only
 
 	// Pagination continuations carry the original spec; otherwise use
 	// the supplied ref. An empty spec defaults to HEAD.
@@ -672,6 +692,7 @@ func (e *Engine) readContentForDiff(path string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		defer repo.Close() //nolint:errcheck // read-only
 		tree, _, err := e.gitProvider.GetTree(repo, gp.Ref)
 		if err != nil {
 			return "", err

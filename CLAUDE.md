@@ -125,7 +125,7 @@ Recorded in `DECISIONS.md`. Key ones:
 | Package | Purpose |
 |---------|---------|
 | `spf13/cobra` | CLI framework |
-| `go-git/go-git/v5` | Git operations |
+| `go-git/go-git/v6` | Git operations (SHA-1 and SHA-256 repos) |
 | `bmatcuk/doublestar/v4` | Glob matching |
 | `pelletier/go-toml/v2` | Config parsing |
 | `fsnotify/fsnotify` | Git index watcher (MCP mode) |

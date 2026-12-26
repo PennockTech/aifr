@@ -17,6 +17,7 @@ func (e *Engine) RevParse(repoName, ref string) (*protocol.RevParseResponse, err
 	if err != nil {
 		return nil, err
 	}
+	defer repo.Close() //nolint:errcheck // read-only
 
 	commit, err := e.gitProvider.ResolveRef(repo, ref)
 	if err != nil {

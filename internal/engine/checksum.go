@@ -144,6 +144,7 @@ func (e *Engine) gitChecksum(gitPath string, params ChecksumParams) (*protocol.C
 	if err != nil {
 		return nil, err
 	}
+	defer repo.Close() //nolint:errcheck // read-only
 
 	commit, err := e.gitProvider.ResolveRef(repo, gp.Ref)
 	if err != nil {

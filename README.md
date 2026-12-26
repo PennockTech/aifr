@@ -260,6 +260,9 @@ Git objects are addressed as `[repo:]<ref>:<path>`:
 All git reads go directly through the object store — no checkout, no side
 effects on the working tree.
 
+Both SHA-1 and SHA-256 (`git init --object-format=sha256`) repositories are
+supported.
+
 
 ## Building
 

@@ -30,10 +30,11 @@ func (e *Engine) Reflog(repoName, ref string, params ReflogParams) (*protocol.Re
 		maxCount = 50
 	}
 
-	_, repoPath, err := e.openGitRepo(repoName)
+	repo, repoPath, err := e.openGitRepo(repoName)
 	if err != nil {
 		return nil, err
 	}
+	defer repo.Close() //nolint:errcheck // read-only
 
 	logPath := reflogPath(repoPath, ref)
 	entries, total, err := parseReflogFile(logPath, params.Offset+maxCount)
@@ -85,10 +86,11 @@ func (e *Engine) StashList(repoName string, params ReflogParams) (*protocol.Refl
 		maxCount = 50
 	}
 
-	_, repoPath, err := e.openGitRepo(repoName)
+	repo, repoPath, err := e.openGitRepo(repoName)
 	if err != nil {
 		return nil, err
 	}
+	defer repo.Close() //nolint:errcheck // read-only
 
 	logPath := reflogPath(repoPath, "refs/stash")
 	entries, total, err := parseReflogFile(logPath, params.Offset+maxCount)
